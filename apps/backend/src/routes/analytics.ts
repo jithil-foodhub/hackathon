@@ -4,7 +4,7 @@ import { Client } from '../models/Client';
 
 export async function getAnalytics(req: Request, res: Response) {
   try {
-    const { range = '7d' } = req.query;
+    const { range = '7d', direction } = req.query;
     
     // Calculate date range
     const now = new Date();
@@ -28,12 +28,23 @@ export async function getAnalytics(req: Request, res: Response) {
     }
 
     console.log(`📊 Fetching analytics for range: ${range} (${startDate.toISOString()} to ${now.toISOString()})`);
+    if (direction) {
+      console.log(`🎯 Filtering by direction: ${direction}`);
+    }
 
-    // Get call records with analysis
-    const callRecords = await CallRecord.find({
+    // Build query with optional direction filter
+    const query: any = {
       timestamp: { $gte: startDate, $lte: now },
       callAnalysis: { $exists: true }
-    })
+    };
+
+    // Add direction filter if specified
+    if (direction && (direction === 'inbound' || direction === 'outbound')) {
+      query.direction = direction;
+    }
+
+    // Get call records with analysis
+    const callRecords = await CallRecord.find(query)
     .populate('clientId', 'phoneNumber name')
     .sort({ timestamp: -1 })
     .lean();
@@ -134,6 +145,31 @@ export async function getAnalytics(req: Request, res: Response) {
       }))
       .slice(0, 20); // Limit for performance
 
+    // Calculate direction-specific metrics
+    const inboundCalls = callRecords.filter(call => call.direction === 'inbound');
+    const outboundCalls = callRecords.filter(call => call.direction === 'outbound');
+    
+    const directionMetrics = {
+      inbound: {
+        totalCalls: inboundCalls.length,
+        averageDuration: inboundCalls.length > 0 ? 
+          Math.round(inboundCalls.reduce((sum, call) => sum + (call.duration || 0), 0) / inboundCalls.length / 60) : 0,
+        averageSatisfaction: inboundCalls.length > 0 ? 
+          inboundCalls.reduce((sum, call) => sum + (call.callAnalysis?.metrics?.customerSatisfaction || 0), 0) / inboundCalls.length : 0,
+        successRate: inboundCalls.length > 0 ? 
+          inboundCalls.filter(call => call.outcome === 'successful').length / inboundCalls.length : 0
+      },
+      outbound: {
+        totalCalls: outboundCalls.length,
+        averageDuration: outboundCalls.length > 0 ? 
+          Math.round(outboundCalls.reduce((sum, call) => sum + (call.duration || 0), 0) / outboundCalls.length / 60) : 0,
+        averageSatisfaction: outboundCalls.length > 0 ? 
+          outboundCalls.reduce((sum, call) => sum + (call.callAnalysis?.metrics?.customerSatisfaction || 0), 0) / outboundCalls.length : 0,
+        successRate: outboundCalls.length > 0 ? 
+          outboundCalls.filter(call => call.outcome === 'successful').length / outboundCalls.length : 0
+      }
+    };
+
     const analytics = {
       totalCalls,
       averageDuration,
@@ -142,6 +178,7 @@ export async function getAnalytics(req: Request, res: Response) {
       topTopics,
       callTrends,
       conversationFlow,
+      directionMetrics,
       insights: {
         strengths: getTopInsights(allStrengths),
         improvements: getTopInsights(allImprovements),

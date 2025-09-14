@@ -28,6 +28,7 @@ import {
 import { AppLayout } from "@/components/AppLayout";
 import { ClientMetricsDashboard } from "@/components/ClientMetricsDashboard";
 import LiveAISuggestions from "@/components/LiveAISuggestions";
+import { CallWidget } from "@/components/CallWidget/CallWidget";
 
 interface Client {
   _id: string;
@@ -788,6 +789,14 @@ export default function ClientDetailPage() {
                   ></div>
                   {isConnected ? "Live" : "Disconnected"}
                 </div>
+                
+                {/* Call Widget - Professional calling interface */}
+                <CallWidget 
+                  clientId={agentId} 
+                  clientPhoneNumber={client.phoneNumber} 
+                  featureEnabled={true}
+                  className="bg-white rounded-lg shadow-sm border border-gray-200 p-3"
+                />
               </div>
             </div>
           </div>

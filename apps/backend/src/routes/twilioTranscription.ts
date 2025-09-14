@@ -40,25 +40,130 @@ export function twilioTranscriptionWebhook(
     try {
       const form = req.body;
       const transcriptionData = form.TranscriptionData;
-      const track = form.Track; // inbound_track or outbound_track
+      const track = form.Track; // inbound_track, outbound_track, or both_tracks
       const callSid = form.CallSid;
       const fromNumber = form.From; // Phone number from Twilio
-      let speaker = "Customer";
-      if (track && track.includes("outbound")) speaker = "Agent";
+      const toNumber = form.To; // Destination number
+      console.log('------------start------------------');
+      console.log(transcriptionData);
+      console.log('--------------end----------------');
+      // 🔧 IMPROVED SPEAKER ATTRIBUTION LOGIC
+      // For outbound calls initiated by agent:
+      // - Agent uses Twilio device/browser
+      // - Customer receives call on their phone
+      // - Need to determine who is speaking based on track and call direction
+      
+      let speaker = "Unknown";
+      let isOutboundCall = false;
+      
+      // Check if this is an outbound call (agent calling customer)
+      if (fromNumber && fromNumber.includes('+17818516501')) {
+        isOutboundCall = true;
+      }
+      
+      // Determine speaker based on track and call direction
+      if (isOutboundCall) {
+        // For outbound calls: Agent calls customer
+        if (track && track.includes("outbound")) {
+          speaker = "Agent"; // Agent speaking (caller)
+        } else if (track && track.includes("inbound")) {
+          speaker = "Customer"; // Customer speaking (receiver)
+        } else {
+          // If track is unclear, use heuristics
+          speaker = "Mixed"; // Will need manual detection
+        }
+      } else {
+        // For inbound calls: Customer calls agent
+        if (track && track.includes("inbound")) {
+          speaker = "Customer"; // Customer speaking (caller)
+        } else if (track && track.includes("outbound")) {
+          speaker = "Agent"; // Agent speaking (receiver)
+        }
+      }
 
-      console.log(`📝 Twilio Transcription: ${callSid}`);
-      console.log(`📱 From: ${fromNumber}`);
-      console.log(`📊 Track: ${track}`);
-      console.log(`👤 Speaker: ${speaker}`);
-      console.log(`📄 Raw Data: ${transcriptionData}`);
+      console.log(`📝 Twilio Transcription Analysis:`);
+      console.log(`   📞 Call SID: ${callSid}`);
+      console.log(`   📱 From: ${fromNumber} → To: ${toNumber}`);
+      console.log(`   📊 Track: ${track}`);
+      console.log(`   🎯 Call Type: ${isOutboundCall ? 'Outbound (Agent→Customer)' : 'Inbound (Customer→Agent)'}`);
+      console.log(`   👤 Speaker Identified: ${speaker}`);
+      console.log(`   📄 Raw Transcription: ${transcriptionData}`);
 
       if (transcriptionData) {
         try {
           const data = JSON.parse(transcriptionData);
           const transcript = data.transcript;
-          const confidence = data.confidence;
+          const transcriptionConfidence = data.confidence;
 
-          console.log(`${speaker}: ${transcript} (Confidence: ${confidence})`);
+          // 🔧 ADVANCED SPEAKER DETECTION ALGORITHM
+          // Since Twilio track attribution can be unreliable, use multiple methods
+          
+          let detectedSpeaker = "Unknown";
+          let speakerConfidence = 0;
+          
+          // Method 1: Track-based detection
+          if (isOutboundCall) {
+            if (track && track.includes("outbound")) {
+              detectedSpeaker = "Agent";
+              speakerConfidence += 0.4;
+            } else if (track && track.includes("inbound")) {
+              detectedSpeaker = "Customer";
+              speakerConfidence += 0.4;
+            }
+          } else {
+            if (track && track.includes("inbound")) {
+              detectedSpeaker = "Customer";
+              speakerConfidence += 0.4;
+            } else if (track && track.includes("outbound")) {
+              detectedSpeaker = "Agent";
+              speakerConfidence += 0.4;
+            }
+          }
+          
+          // Method 2: Content-based detection (Agent phrases)
+          const agentPhrases = [
+            'thank you for calling', 'foodhub', 'our system', 'we offer', 'our platform',
+            'let me help', 'i can assist', 'our service', 'we provide', 'our solution',
+            'pos integration', 'online ordering', 'delivery management'
+          ];
+          
+          const customerPhrases = [
+            'hello', 'hi there', 'interested in', 'what features', 'how much',
+            'what about', 'do you have', 'can you tell me', 'i need', 'looking for',
+            'pricing', 'cost', 'setup'
+          ];
+          
+          const lowerTranscript = transcript.toLowerCase();
+          
+          const agentMatch = agentPhrases.some(phrase => lowerTranscript.includes(phrase));
+          const customerMatch = customerPhrases.some(phrase => lowerTranscript.includes(phrase));
+          
+          if (agentMatch && !customerMatch) {
+            if (detectedSpeaker === "Agent") speakerConfidence += 0.3;
+            else if (detectedSpeaker === "Unknown") {
+              detectedSpeaker = "Agent";
+              speakerConfidence = 0.6;
+            }
+          } else if (customerMatch && !agentMatch) {
+            if (detectedSpeaker === "Customer") speakerConfidence += 0.3;
+            else if (detectedSpeaker === "Unknown") {
+              detectedSpeaker = "Customer";
+              speakerConfidence = 0.6;
+            }
+          }
+          
+          // Final decision
+          const finalSpeaker = speakerConfidence > 0.5 ? detectedSpeaker : "Mixed";
+          
+          console.log(`🧠 Speaker Detection Analysis:`);
+          console.log(`   📊 Track-based: ${speaker}`);
+          console.log(`   🎯 Content-based: Agent=${agentMatch}, Customer=${customerMatch}`);
+          console.log(`   📈 Confidence: ${speakerConfidence.toFixed(2)}`);
+          console.log(`   ✅ Final Decision: ${finalSpeaker}`);
+          console.log(`   💬 Transcript: "${transcript}" (${transcriptionConfidence})`);
+          
+          // Use the detected speaker
+          speaker = finalSpeaker;
 
           // Find the call record by phone number (more reliable than CallSid)
           let callRecord = null;
@@ -109,7 +214,7 @@ export function twilioTranscriptionWebhook(
                 lastTranscription: {
                   speaker,
                   text: transcript,
-                  confidence,
+                  confidence: transcriptionConfidence,
                   track,
                   timestamp: new Date()
                 }
@@ -119,21 +224,29 @@ export function twilioTranscriptionWebhook(
             console.log(`✅ Call record updated with transcription: ${callRecord._id}`);
             console.log(`📄 Updated transcript: "${updatedTranscript}"`);
             
-            // Broadcast live transcript to connected agents
+            // Broadcast live transcript to connected agents with enhanced data
             const wsMessage = {
               type: 'live_transcript_chunk',
               callSid: callSid,
               speaker: speaker,
               transcript: transcript,
               fullTranscript: updatedTranscript,
-              confidence: confidence,
+              confidence: transcriptionConfidence,
+              clientId: callRecord.clientId,
+              phoneNumber: callRecord.phoneNumber,
               timestamp: new Date().toISOString()
             };
 
             wsManager.broadcastToAll(wsMessage);
-
-            // Smart AI processing with conversation state awareness
-            await handleSmartAIProcessing(callRecord, updatedTranscript, wsManager, speaker);
+            
+            // REAL-TIME AI ASSISTANT: Trigger AI suggestions for agent assistance
+            if (speaker === 'Customer' || speaker === 'Mixed') {
+              console.log(`🤖 Triggering AI assistant for agent support - Customer said: "${transcript}"`);
+              // Smart AI processing with conversation state awareness
+              await handleSmartAIProcessing(callRecord, updatedTranscript, wsManager, speaker);
+            } else {
+              console.log(`🎧 Agent spoke: "${transcript}" - AI suggestions paused during agent speech`);
+            }
           } else {
             console.log(`⚠️ Call record not found for CallSid: ${callSid}`);
           }
@@ -389,7 +502,7 @@ function shouldTriggerAIProcessing(
   now: number
 ): boolean {
   // 1. Only generate AI suggestions for customer speech - never for agent
-  if (speaker !== 'Customer') {
+  if (speaker == 'Agent') {
     return false;
   }
   
@@ -492,21 +605,27 @@ async function processTranscriptionForAI(
         : [];
     }
 
-    // 🚀 IMMEDIATE: Send fast suggestions right away via WebSocket
+    // 🚀 IMMEDIATE: Send fast suggestions right away via WebSocket for AGENT ASSISTANCE
     const immediateFastSuggestionsMessage = {
       type: 'instant_suggestions',
       callSid: callRecord.metadata?.callSid,
+      conversationId: callRecord.clientId?.toString(),
       suggestions: fastSuggestionsArray,
       moodAnalysis: moodAnalysis,
       metadata: {
-        reason: 'fast_mode_suggestions',
-        used_context_ids: [],
+        reason: 'agent_assistance_fast_mode',
+        used_context_ids: ['real_time_transcript'],
         timestamp: new Date().toISOString(),
-        processingTime: Date.now()
+        processingTime: Date.now(),
+        callInfo: {
+          phoneNumber: callRecord.phoneNumber,
+          direction: callRecord.direction,
+          duration: Math.floor((Date.now() - new Date(callRecord.callStartTime || callRecord.timestamp).getTime()) / 1000)
+        }
       }
     };
     wsManager.broadcastToAll(immediateFastSuggestionsMessage);
-    console.log('⚡ IMMEDIATE fast suggestions sent via WebSocket');
+    console.log('⚡ IMMEDIATE agent assistance suggestions sent via WebSocket');
     
     // 🚀 PARALLEL PROCESSING: Get comprehensive client history with customer-only transcripts
     const clientHistoryPromise = CallRecord.find({ clientId: callRecord.clientId })
@@ -582,21 +701,28 @@ async function processTranscriptionForAI(
     console.log(`\n🚀 Broadcasting IMMEDIATE suggestions to ${wsManager.getConnectionCount()} connected clients...`);
     console.log(`==========================================\n`);
 
-    // 🚀 IMMEDIATE: Send suggestions right away via WebSocket
+    // 🚀 IMMEDIATE: Send suggestions right away via WebSocket for AGENT ASSISTANCE
     const immediateSuggestionsMessage = {
       type: 'instant_suggestions',
       callSid: callRecord.metadata?.callSid,
+      conversationId: callRecord.clientId?.toString(),
       suggestions: suggestionsArray,
       moodAnalysis: moodAnalysis,
       metadata: {
-        reason: 'immediate_suggestions',
-        used_context_ids: [],
+        reason: 'agent_assistance_comprehensive',
+        used_context_ids: ['client_history', 'conversation_context'],
         timestamp: new Date().toISOString(),
-        processingTime: Date.now()
+        processingTime: Date.now(),
+        callInfo: {
+          phoneNumber: callRecord.phoneNumber,
+          direction: callRecord.direction,
+          duration: Math.floor((Date.now() - new Date(callRecord.callStartTime || callRecord.timestamp).getTime()) / 1000),
+          clientId: callRecord.clientId
+        }
       }
     };
     wsManager.broadcastToAll(immediateSuggestionsMessage);
-    console.log('⚡ IMMEDIATE suggestions sent via WebSocket');
+    console.log('⚡ IMMEDIATE agent assistance suggestions sent via WebSocket');
 
     // 🎯 ENHANCED SUGGESTIONS: Send enhanced suggestions with full context
     setImmediate(async () => {

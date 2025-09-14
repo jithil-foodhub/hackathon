@@ -18,7 +18,14 @@ A real-time AI-powered sales assistant for FoodHub that analyzes customer messag
 - **Cuisine Expertise**: Matches customer cravings with perfect restaurants
 - **Enthusiastic Responses**: Engaging, sales-focused communication
 
-### 🔄 Real-time Communication
+### � Outbound Call Widget (NEW!)
+- **WebRTC Calling**: Direct in-browser calling to clients using Twilio Voice SDK
+- **Call Controls**: Call, Hang up, Hold, and Mute buttons in top-right of client pages
+- **Conference Management**: Automatic conference creation and participant management
+- **Real-time Status**: Visual indicators for call state and connection status
+- **Error Handling**: Comprehensive error management for trial accounts and permissions
+
+### �🔄 Real-time Communication
 - **WebSocket Integration**: Live updates to agent dashboards
 - **Customer Simulation**: Test with various customer scenarios
 - **Agent Dashboard**: Real-time customer analysis and AI suggestions
@@ -34,16 +41,18 @@ A real-time AI-powered sales assistant for FoodHub that analyzes customer messag
 │ • Agent Dashboard│    │ • Customer API  │    │ • Restaurants   │
 │ • Customer Sim  │    │ • OpenAI Client │    │ • Promotions    │
 │ • WebSocket UI  │    │ • WebSocket     │    │ • Menu Items    │
+│ • Call Widget   │    │ • Twilio API    │    │ • Client Data   │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: Next.js 14, TypeScript, Tailwind CSS
-- **Backend**: Express.js, TypeScript, WebSocket
+- **Frontend**: Next.js 14, TypeScript, Tailwind CSS, Twilio Voice SDK
+- **Backend**: Express.js, TypeScript, WebSocket, Twilio SDK
 - **AI**: OpenAI GPT-4, Custom prompts
-- **Database**: FoodHub JSON database
+- **Database**: FoodHub JSON database, MongoDB
 - **Real-time**: WebSocket communication
+- **Calling**: Twilio Voice API with WebRTC
 - **Testing**: Jest, Custom test scripts
 
 ## 📦 Installation
@@ -58,7 +67,13 @@ npm install
 2. **Environment Setup**
 ```bash
 cp env.example .env
-# Edit .env with your OpenAI API key
+# Edit .env with your API keys:
+# - OPENAI_API_KEY
+# - TWILIO_ACCOUNT_SID
+# - TWILIO_AUTH_TOKEN  
+# - TWILIO_API_KEY_SID
+# - TWILIO_API_KEY_SECRET
+# - TWILIO_PHONE_NUMBER
 ```
 
 3. **Start Development**
@@ -70,13 +85,71 @@ npm run dev
 - Frontend: http://localhost:3001
 - Backend API: http://localhost:3000
 
+## 📞 Twilio Call Integration Setup
+
+### Prerequisites
+1. **Twilio Account**: Sign up at https://www.twilio.com
+2. **Twilio Phone Number**: Purchase a phone number for outbound calls
+3. **API Keys**: Generate API key and secret in Twilio Console
+
+### Environment Configuration
+```bash
+# Backend (.env)
+TWILIO_ACCOUNT_SID=your_account_sid
+TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_API_KEY_SID=your_api_key_sid
+TWILIO_API_KEY_SECRET=your_api_key_secret
+TWILIO_PHONE_NUMBER=+1234567890
+ENABLE_CALLS=true
+
+# Frontend (.env.local)
+NEXT_PUBLIC_ENABLE_CALLS=true
+NEXT_PUBLIC_API_URL=http://localhost:3000
+```
+
+### Call Widget Usage
+1. Navigate to any client detail page: `/clients/{clientId}`
+2. The Call Widget appears in the top-right header area
+3. Click "Call" to initiate an outbound call to the client
+4. Use "Hold", "Mute", and "Hang up" controls during the call
+5. Widget automatically manages conference creation and participant handling
+
+### API Endpoints
+```bash
+# Generate Twilio token for WebRTC
+GET /api/twilio/token?identity=agentId
+
+# Initiate outbound call
+POST /api/twilio/call
+{
+  "to": "+1234567890",
+  "from": "+1987654321",
+  "agentId": "agent-123"
+}
+
+# Control conference participant
+POST /api/twilio/control-participant
+{
+  "conferenceName": "conf-123",
+  "callSid": "CA123",
+  "action": "hold|unhold|mute|unmute"
+}
+
+# Hang up call
+POST /api/twilio/hangup
+{
+  "callSid": "CA123"
+}
+```
+
 ## 🎯 Usage
 
 ### Method 1: Web Interface
 1. Open http://localhost:3001
 2. Click "Start Session" to open agent dashboard
 3. Use "Customer Simulation" panel to send messages
-4. Watch AI analyze customers and provide sales pitches!
+4. Navigate to client pages to access call functionality
+5. Watch AI analyze customers and provide sales pitches!
 
 ### Method 2: API Endpoints
 ```bash
@@ -171,6 +244,18 @@ NODE_ENV=development
 
 # WebSocket Configuration
 WS_PORT=3000
+
+# Twilio Configuration
+TWILIO_ACCOUNT_SID=your_twilio_account_sid
+TWILIO_AUTH_TOKEN=your_twilio_auth_token
+TWILIO_API_KEY_SID=your_twilio_api_key_sid
+TWILIO_API_KEY_SECRET=your_twilio_api_key_secret
+TWILIO_PHONE_NUMBER=your_twilio_phone_number
+ENABLE_CALLS=true
+
+# Frontend Configuration
+NEXT_PUBLIC_ENABLE_CALLS=true
+NEXT_PUBLIC_API_URL=http://localhost:3000
 ```
 
 ### FoodHub Database
@@ -186,6 +271,7 @@ Edit `foodhub_database.json` to add:
 - **FoodHub Agent**: 10 food delivery scenarios
 - **Customer Service**: 6 customer service scenarios
 - **Customer Flow**: End-to-end testing
+- **Call Widget**: Outbound calling functionality
 
 ### Quality Checks
 - Dynamic response length (>50 chars)
@@ -193,6 +279,7 @@ Edit `foodhub_database.json` to add:
 - Enthusiastic tone with exclamation marks
 - Specific dish names and prices
 - Proper confidence scoring
+- Call widget integration and controls
 
 ## 🚀 Deployment
 
@@ -213,6 +300,7 @@ npm start
 - **WebSocket Latency**: <50ms
 - **AI Processing**: 1-3 seconds
 - **Concurrent Users**: 100+ supported
+- **Call Quality**: HD voice via Twilio WebRTC
 
 ## 🔮 Future Enhancements
 
@@ -221,6 +309,8 @@ npm start
 - **Multi-language**: Support for multiple languages
 - **Voice Integration**: Voice-to-text customer input
 - **Analytics Dashboard**: Sales performance metrics
+- **Call Recording**: Automatic call transcription and analysis
+- **CRM Integration**: Sync with popular CRM systems
 
 ## 🤝 Contributing
 
@@ -240,6 +330,8 @@ For issues and questions:
 - Review the API documentation
 - Check the WebSocket connection status
 - Verify OpenAI API key configuration
+- Ensure Twilio credentials are properly configured
+- Check browser permissions for microphone access
 
 ---
 

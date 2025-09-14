@@ -5,7 +5,7 @@ import { Client } from '../models/Client';
 // Enhanced Analytics Dashboard API
 export async function getEnhancedAnalytics(req: Request, res: Response) {
   try {
-    const { range = '30d' } = req.query;
+    const { range = '30d', direction } = req.query;
     
     // Calculate date range
     const now = new Date();
@@ -26,12 +26,24 @@ export async function getEnhancedAnalytics(req: Request, res: Response) {
     }
 
     console.log(`📊 Fetching enhanced analytics for range: ${range} (${startDate.toISOString()} to ${now.toISOString()})`);
+    if (direction) {
+      console.log(`🎯 Filtering by direction: ${direction}`);
+    }
+
+    // Build match stage with optional direction filter
+    const matchStage: any = {
+      timestamp: { $gte: startDate, $lte: now }
+    };
+
+    if (direction && (direction === 'inbound' || direction === 'outbound')) {
+      matchStage.direction = direction;
+    }
 
     // Main aggregation pipeline for comprehensive analytics
     const analyticsData = await CallRecord.aggregate([
-      {
+      { 
         $match: {
-          timestamp: { $gte: startDate, $lte: now },
+          ...matchStage,
           status: 'completed',
           callAnalysis: { $exists: true }
         }
@@ -339,6 +351,52 @@ export async function getEnhancedAnalytics(req: Request, res: Response) {
       
       competitorAnalysis: data.competitorAnalysis || []
     };
+
+    // Add direction-specific analytics if not filtering by direction
+    if (!direction) {
+      // Get direction-specific metrics
+      const directionAnalytics = await CallRecord.aggregate([
+        { 
+          $match: {
+            timestamp: { $gte: startDate, $lte: now },
+            status: 'completed',
+            callAnalysis: { $exists: true }
+          }
+        },
+        {
+          $group: {
+            _id: '$direction',
+            totalCalls: { $sum: 1 },
+            successfulCalls: { $sum: { $cond: [{ $eq: ['$outcome', 'successful'] }, 1, 0] } },
+            avgDuration: { $avg: '$duration' },
+            avgSatisfaction: { $avg: '$callAnalysis.metrics.customerSatisfaction' },
+            avgPerformance: { $avg: '$callAnalysis.agentPerformance' },
+            totalObjections: { $sum: '$callAnalysis.metrics.objectionCount' },
+            resolvedObjections: { $sum: '$callAnalysis.metrics.agreementCount' }
+          }
+        }
+      ]);
+
+      // Format direction metrics
+      const directionMetrics: any = {
+        inbound: directionAnalytics.find(d => d._id === 'inbound') || { totalCalls: 0 },
+        outbound: directionAnalytics.find(d => d._id === 'outbound') || { totalCalls: 0 }
+      };
+
+      // Calculate success rates and format metrics
+      ['inbound', 'outbound'].forEach(directionKey => {
+        const metrics = directionMetrics[directionKey];
+        metrics.successRate = metrics.totalCalls > 0 ? 
+          Math.round((metrics.successfulCalls / metrics.totalCalls) * 100 * 100) / 100 : 0;
+        metrics.avgDuration = Math.round((metrics.avgDuration || 0) / 60); // Convert to minutes
+        metrics.avgSatisfaction = Math.round((metrics.avgSatisfaction || 0) * 100) / 100;
+        metrics.avgPerformance = Math.round((metrics.avgPerformance || 0) * 100) / 100;
+        metrics.objectionResolutionRate = metrics.totalObjections > 0 ? 
+          Math.round((metrics.resolvedObjections / metrics.totalObjections) * 100 * 100) / 100 : 0;
+      });
+
+      (enhancedAnalytics as any).directionComparison = directionMetrics;
+    }
 
     console.log(`✅ Enhanced analytics generated for ${conversionMetrics.totalCalls} calls`);
 

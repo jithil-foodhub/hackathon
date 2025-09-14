@@ -13,6 +13,8 @@ import { twilioWebhook } from './routes/twilio';
 import { twilioCallWebhook, manualTriggerCallAnalysis, checkInProgressCalls } from './routes/twilioWebhook';
 import { twilioTranscriptionWebhook } from './routes/twilioTranscription';
 import { twilioMediaStreamWebhook } from './routes/twilioMediaStream';
+import { generateTwilioToken, handleVoiceCall, controlConferenceParticipant, getConferenceParticipants, hangupCall, checkCallCapability } from './routes/twilioCall';
+import { handleSimpleOutboundCall, handleCallStatusCallback, handleRecordingStatusCallback } from './routes/simpleTwiML';
 import { getAnalytics, getCallSummary } from './routes/analytics';
 import { getEnhancedAnalytics, getObjectionAnalysis } from './routes/enhancedAnalytics';
 import { generateSuggestion } from './routes/api';
@@ -81,8 +83,25 @@ wss.on('connection', (ws, req) => {
 // Routes
 app.post('/webhook/twilio', twilioWebhook(wsManager, latencyProfiler));
 app.post('/webhook/twilio/call', twilioCallWebhook(wsManager, latencyProfiler));
+app.post('/api/twilio/call', twilioCallWebhook(wsManager, latencyProfiler));  // Alias for external webhook
 app.post('/webhook/twilio/transcription', twilioTranscriptionWebhook(wsManager, latencyProfiler));
 app.post('/webhook/twilio/media-stream', twilioMediaStreamWebhook(wsManager, latencyProfiler));
+
+// Twilio outbound calling routes
+app.get('/api/twilio/token', generateTwilioToken);  // For testing
+app.post('/api/twilio/token', generateTwilioToken);
+
+// Simple TwiML routes for outbound calling
+app.post('/api/twilio/outbound-call', handleSimpleOutboundCall);
+app.post('/api/twilio/voice', handleSimpleOutboundCall);  // Alias for existing TwiML App
+app.post('/api/twilio/status-callback', handleCallStatusCallback);
+app.post('/api/twilio/recording-status', handleRecordingStatusCallback);
+
+app.post('/api/twilio/conference/:conferenceSid/participants/:participantSid/hold', controlConferenceParticipant);
+app.get('/api/twilio/conference/:conferenceSid/participants', getConferenceParticipants);
+app.post('/api/twilio/calls/:callSid/hangup', hangupCall);
+app.post('/api/twilio/check-capability', checkCallCapability);
+
 app.post('/api/generate-suggestion', generateSuggestion(wsManager, latencyProfiler));
 
 // Manual call analysis trigger

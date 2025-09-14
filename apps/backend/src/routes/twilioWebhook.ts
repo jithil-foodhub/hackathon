@@ -135,13 +135,49 @@ async function handleCallStart(callData: TwilioCallData, res: Response) {
     console.log(`✅ Call record created: ${callData.CallSid} for client ${client.phoneNumber}`);
 
     // Return TwiML with transcription callback
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+    const ngrokUrl = process.env.NGROK_URL || 'https://6e77ff159eb8.ngrok-free.app';
+    
+    let twiml = '';
+    
+    if (callData.Direction === 'inbound') {
+      // For inbound calls, start transcription and handle the call
+      twiml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
   <Start>
-    <Transcription statusCallbackUrl="https://hallie-postasthmatic-sharan.ngrok-free.app/webhook/twilio/transcription" track="both_tracks" />
+    <Transcription statusCallbackUrl="${ngrokUrl}/webhook/twilio/transcription" track="both_tracks" />
+    <Stream url="wss://${ngrokUrl.replace('https://', '')}/twilio-media-stream" track="both_tracks" />
   </Start>
-  <Dial>+919952090044</Dial>
+  <Say voice="alice">Hello! Thank you for calling FoodHub AI. Please hold while we connect you with our sales team.</Say>
+  <Pause length="1"/>
+  <Dial timeout="30" record="record-from-answer-dual" recordingStatusCallback="${ngrokUrl}/api/twilio/recording-status">
+    <Queue>sales-queue</Queue>
+  </Dial>
 </Response>`;
+    } else if (callData.Direction === 'outbound-api' || callData.Direction === 'outbound') {
+      // For outbound calls, start transcription and dial the customer
+      twiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Start>
+    <Transcription statusCallbackUrl="${ngrokUrl}/webhook/twilio/transcription" track="both_tracks" />
+    <Stream url="wss://${ngrokUrl.replace('https://', '')}/twilio-media-stream" track="both_tracks" />
+  </Start>
+  <Say voice="alice">Please hold while we connect you with our sales representative.</Say>
+  <Pause length="1"/>
+  <Dial timeout="30" record="record-from-answer-dual" recordingStatusCallback="${ngrokUrl}/api/twilio/recording-status" callerId="${callData.From}">
+    <Number statusCallbackEvent="initiated,ringing,answered,completed" statusCallback="${ngrokUrl}/api/twilio/status-callback">${callData.To}</Number>
+  </Dial>
+</Response>`;
+    } else {
+      // Default case - handle as outbound
+      twiml = `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Start>
+    <Transcription statusCallbackUrl="${ngrokUrl}/webhook/twilio/transcription" track="both_tracks" />
+    <Stream url="wss://${ngrokUrl.replace('https://', '')}/twilio-media-stream" track="both_tracks" />
+  </Start>
+  <Say voice="alice">Connecting your call with transcription...</Say>
+</Response>`;
+    }
 
     res.type('text/xml');
     res.send(twiml);

@@ -3,6 +3,11 @@ import { WebSocketManager } from '../services/websocket';
 import { LatencyProfiler } from '../services/latencyProfiler';
 import { VectorStore } from '../services/vectorStore';
 import { OpenAIClient } from '../services/openaiClient';
+import { 
+  handleSimpleOutboundCall, 
+  handleCallStatusCallback, 
+  handleRecordingStatusCallback 
+} from './simpleTwiML';
 
 const vectorStore = new VectorStore();
 const openaiClient = new OpenAIClient();

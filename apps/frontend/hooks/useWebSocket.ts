@@ -6,6 +6,12 @@ export interface WebSocketMessage {
     used_context_ids: string[];
     latency?: number;
     timestamp: string;
+    callInfo?: {
+      phoneNumber?: string;
+      direction?: string;
+      duration?: number;
+      clientId?: string;
+    };
   };
   type?: string;
   callSid?: string;
@@ -16,6 +22,8 @@ export interface WebSocketMessage {
   confidence?: number;
   moodAnalysis?: any;
   enhancedAnalysis?: any;
+  clientId?: string;
+  phoneNumber?: string;
 }
 
 export class WebSocketClient {

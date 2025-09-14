@@ -73,15 +73,21 @@ interface ClientMetricsDashboardProps {
 
 export function ClientMetricsDashboard({ clientId, callRecords }: ClientMetricsDashboardProps) {
   const [selectedTimeRange, setSelectedTimeRange] = useState('30d');
+  const [selectedDirection, setSelectedDirection] = useState<'all' | 'inbound' | 'outbound'>('all');
   const [selectedCall, setSelectedCall] = useState<CallRecord | null>(null);
+
+  // Filter call records by direction
+  const filteredRecords = selectedDirection === 'all' 
+    ? callRecords 
+    : callRecords.filter(call => call.direction === selectedDirection);
 
   // Calculate aggregated metrics
   const calculateMetrics = () => {
-    const recordsWithAnalysis = callRecords.filter(call => call.callAnalysis);
+    const recordsWithAnalysis = filteredRecords.filter(call => call.callAnalysis);
     
     if (recordsWithAnalysis.length === 0) {
       return {
-        totalCalls: callRecords.length,
+        totalCalls: filteredRecords.length,
         averageDuration: 0,
         averageSatisfaction: 0,
         averageEngagement: 0,
@@ -96,8 +102,8 @@ export function ClientMetricsDashboard({ clientId, callRecords }: ClientMetricsD
       };
     }
 
-    const totalCalls = callRecords.length;
-    const totalDurationSeconds = callRecords.reduce((sum, call) => sum + (call.duration || 0), 0);
+    const totalCalls = filteredRecords.length;
+    const totalDurationSeconds = filteredRecords.reduce((sum, call) => sum + (call.duration || 0), 0);
     const averageDuration = totalCalls > 0 ? totalDurationSeconds / totalCalls : 0; // seconds
     
     const averageSatisfaction = recordsWithAnalysis.reduce((sum, call) => 
@@ -448,6 +454,16 @@ export function ClientMetricsDashboard({ clientId, callRecords }: ClientMetricsD
             </div>
             
             <div className="flex items-center space-x-4">
+              <select
+                value={selectedDirection}
+                onChange={(e) => setSelectedDirection(e.target.value as 'all' | 'inbound' | 'outbound')}
+                className="px-6 py-3 bg-white border-2 border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200 font-medium shadow-sm"
+              >
+                <option value="all">All Calls</option>
+                <option value="inbound">Inbound Only</option>
+                <option value="outbound">Outbound Only</option>
+              </select>
+              
               <select
                 value={selectedTimeRange}
                 onChange={(e) => setSelectedTimeRange(e.target.value)}

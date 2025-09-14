@@ -36,6 +36,7 @@
     "concurrently": "^8.2.2"
   },
   "dependencies": {
+    "aws-sdk": "^2.1692.0",
     "axios": "^1.6.2"
   }
 }
